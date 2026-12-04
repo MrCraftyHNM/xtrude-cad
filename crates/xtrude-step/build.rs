@@ -81,6 +81,15 @@ mod occt {
         for lib in LIBS {
             println!("cargo:rustc-link-lib=static={lib}");
         }
+        // OpenCascade's kernel calls the Win32 registry, security-descriptor and
+        // message-box APIs directly. MSVC does not pull those import libraries in
+        // on its own, so a Windows link fails with unresolved __imp_* symbols
+        // (advapi32: Reg*, *Sid, *Acl; user32: MessageBox*, MessageBeep).
+        if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+            for lib in ["advapi32", "user32"] {
+                println!("cargo:rustc-link-lib={lib}");
+            }
+        }
         for f in ["src/occt.rs", "src/reader.cpp", "src/reader.hpp"] {
             println!("cargo:rerun-if-changed={f}");
         }

@@ -1,159 +1,185 @@
-# Xtrude CAD
+# Xtrude CAD — Windows build
 
-**Precise technical 3D modeling for 3D printing** — robot parts, brackets,
-enclosures, PCB mounts, servo horns — with *push/pull* modeling, as a native
-Rust application. Website: <https://xtrudecad.org>.
+Push/pull 3D modelling for precise 3D-printable parts: brackets, enclosures,
+robot parts, PCB mounts, servo horns. Native Rust application (wgpu + egui).
 
-![Push/pull on a bracket in Xtrude CAD](packaging/screenshots/bracket-push-pull.png)
+This is a **personal fork of [xtrudecad/xtrude-cad](https://github.com/xtrudecad/xtrude-cad)**
+that adds and documents a **Windows build**. Upstream is Linux-first; this fork
+carries the small number of changes needed to build, run and install it on
+Windows/MSVC, and a README covering that path.
 
-## Origin and attribution
+## Status
 
-Xtrude CAD is a push/pull modeller for **precise technical 3D
-modelling of parts that will be 3D-printed** (robot parts, brackets,
-enclosures, PCB mounts). It is a project derived from
-[IngeTrazo](https://github.com/ingelibre/ingetrazo) by **Marco Sumari
-Tellez** and the IngeTrazo contributors (see [AUTHORS](AUTHORS)):
-it started from IngeTrazo's Python code, stripped of everything
-architecture/BIM/GIS/rendering-related, and was rewritten in **native
-Rust** for speed and robustness. It is licensed under
-[GPL-3.0-or-later](LICENSE).
+Verified on Windows 11, Rust 1.98.0, MSVC 19.44 (VS 2022 BuildTools),
+AMD Radeon 780M / Vulkan:
 
-This is a **modified version** of IngeTrazo (GPL-3.0 §5a), changed in
-2026-10: the architecture, BIM/IFC, geo-referencing, sheet, rendering,
-texture, translation and packaging features were removed, millimetre
-documents became the default, and the Python/PySide6 application was
-rewritten in Rust (wgpu + egui).
+| Component | Status |
+|---|---|
+| `xtrude.exe` (app) | builds, runs, GPU adapter detected |
+| `xtrude-step.exe` (STEP import, OpenCascade) | builds, tessellates real STEP files |
+| Embedded application icon | in the PE; Explorer, taskbar, shortcuts pick it up |
+| `cargo clippy -p xtrude-app -- -D warnings` | clean |
+| `cargo test` | does **not** compile here — see *Known gaps* |
 
-Xtrude CAD saves its documents in a format of its own, `.xtrude`. It still
-reads IngeTrazo's `.igz` documents, those of every release up to 0.5.8
-(large ones, with binary geometry, included): one opens as a new, unsaved Xtrude
-CAD document, which is saved as `.xtrude`, so the `.igz` is never
-overwritten.
+## Build
 
-## File formats
+Prerequisites: a Rust toolchain (rustup), Visual Studio 2022 BuildTools with the
+C++ workload, and CMake (see below).
 
-- **Documents:** Xtrude CAD documents (`.xtrude`), open and save;
-  IngeTrazo documents (`.igz`, up to IngeTrazo 0.5.8), open and import.
-- **Import:** STEP (`.step`, `.stp`; AP203, AP214, AP242), STL, Wavefront
-  OBJ, glTF/GLB, COLLADA (`.dae`), DXF and `.skp`.
-- **Export:** STL (millimetres), 3MF (millimetres, one object per part,
-  with colours), Wavefront OBJ, glTF/GLB and COLLADA.
-
-3MF export writes colours the standard way (core 3MF base materials).
-OrcaSlicer does not read colours from a 3MF it did not write: it opens
-the parts in its first filament's colour; assign the filaments there.
-
-A STEP file describes exact surfaces; Xtrude CAD models with flat faces,
-so it tessellates the file on import (0.01 mm chord tolerance by
-default). Each part becomes a group with its name, placement and
-colours. It is a faceted copy to measure, snap to and model around, and
-a solid you can print or combine when the part is closed. STEP is read
-with [OpenCascade](https://dev.opencascade.org) in a separate helper
-program, `xtrude-step`. `xtrude-convert part.step part.stl` converts
-from the command line.
-
-## Extensions
-
-Xtrude CAD runs extensions written in Lua: commands in the Extensions
-menu that build or edit geometry, such as parametric gears and boxes. Each
-run is one undo step. See [docs/extensions.md](docs/extensions.md) for
-the folder layout, the manifest and the API.
-
-## Install
-
-Linux, x86_64. Each release on the
-[releases page](https://github.com/xtrudecad/xtrude-cad/releases) has a
-portable tarball, `xtrude-cad-X.Y.Z-x86_64-linux.tar.gz`, that runs on
-any distribution with glibc 2.28 or newer (RHEL/AlmaLinux 8, Debian 10,
-Ubuntu 18.10 and later). Download it with `SHA256SUMS`, check it, unpack
-it and install it for your user (into `~/.local`; `PREFIX=/usr/local`
-as root for every user):
+`rust-toolchain.toml` pins **1.98.0** with rustfmt and clippy. rustup downloads
+it on the first `cargo` command inside the repo — do not override it with stable.
 
 ```bash
-sha256sum -c --ignore-missing SHA256SUMS
-# optional: check that GitHub Actions built it from this repository
-gh attestation verify xtrude-cad-X.Y.Z-x86_64-linux.tar.gz --repo xtrudecad/xtrude-cad
-tar -xzf xtrude-cad-X.Y.Z-x86_64-linux.tar.gz
-cd xtrude-cad-X.Y.Z-x86_64-linux
-./install.sh                # Xtrude CAD appears in the applications menu
-./install.sh --uninstall    # removes it again (run from the same folder)
+git clone https://github.com/MrCraftyHNM/xtrude-cad.git
+cd xtrude-cad
+cargo build --release -p xtrude-app
 ```
 
-The tarball includes the STEP helper, so STEP import works out of the
-box.
+Output: `target/release/xtrude.exe` (~27 MB). `target/` grows to ~1.3 GB.
 
-Flathub: not published yet.
+### CMake on PATH (required, easy to miss)
 
-## Build and run
+`manifold-csg-sys` (a `xtrude-core` dependency) shells out to `cmake` from its
+build script. VS 2022 BuildTools ships one but does not put it on PATH, so the
+build dies with:
 
-Requires a Rust toolchain (1.85 or newer) and a GPU driver with Vulkan,
-Metal, DX12 or OpenGL ES 3 support. Linux is the primary target.
+```
+failed to run cmake configure: Error { kind: NotFound, message: "program not found" }
+```
+
+Add it for the session:
 
 ```bash
-cargo run --release -p xtrude-app                 # launch
-cargo run --release -p xtrude-app -- part.xtrude  # open a document
-cargo run --release -p xtrude-app -- --check      # self-check (prints OK)
+export PATH="/c/Program Files (x86)/Microsoft Visual Studio/2022/BuildTools/Common7/IDE/CommonExtensions/Microsoft/CMake/CMake/bin:$PATH"
 ```
 
-STEP import needs the helper built with OpenCascade, which compiles from
-source (CMake and a C++17 compiler; about 17 minutes the first time).
-Without it, a plain build makes a stub and the import says STEP support
-is not installed:
+Or permanently, at user scope (no admin), from PowerShell:
+
+```powershell
+$p = [Environment]::GetEnvironmentVariable("Path", "User")
+$add = "C:\Program Files (x86)\Microsoft Visual Studio\2022\BuildTools\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin"
+if ($p -notlike "*$add*") { [Environment]::SetEnvironmentVariable("Path", $p.TrimEnd(";") + ";" + $add, "User") }
+```
+
+Do not use `setx` for this — it truncates PATH at 1024 characters.
+
+## Verify
+
+```bash
+./target/release/xtrude.exe --check     # GPU adapter, fonts, then OK
+./target/release/xtrude.exe --version   # Xtrude CAD 0.1.0
+```
+
+STL, OBJ, glTF/GLB, COLLADA, DXF, 3MF and legacy IngeTrazo `.igz` import work
+without any extra build.
+
+## STEP import (OpenCascade, opt-in)
+
+STEP is tessellated by a separate helper, `xtrude-step`. A plain build produces
+a stub that reports STEP support as "not installed". Build the real one
+(OpenCascade compiles from source; ~20–30 min cold):
 
 ```bash
 CMAKE_POLICY_VERSION_MINIMUM=3.5 cargo build --release -p xtrude-step --features occt
 ```
 
-Checks (what CI runs on every push and pull request):
+`CMAKE_POLICY_VERSION_MINIMUM` exists because OCCT's bundled CMake files predate
+CMake 4; CMake 3.x ignores it.
 
-```bash
-scripts/check.sh      # fmt, clippy -D warnings, tests, cargo-deny, SPDX headers, release scripts, reuse lint
+### Windows link fix (included in this fork)
+
+OpenCascade's kernel calls Win32 registry, security-descriptor and message-box
+APIs directly. `occt-sys` never emits `cargo:rustc-link-lib` for `advapi32` or
+`user32`, and MSVC does not pull them in implicitly, so the link fails with 27
+unresolved `__imp_*` symbols (`RegQueryValueExW`, `GetSecurityDescriptorDacl`,
+`MessageBoxA`, `MessageBeep`, `AllocateAndInitializeSid`, …).
+
+`crates/xtrude-step/build.rs` adds, target-gated so Linux is unaffected:
+
+```rust
+if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
+    for lib in ["advapi32", "user32"] {
+        println!("cargo:rustc-link-lib={lib}");
+    }
+}
 ```
 
-CI also validates the desktop integration files in `packaging/linux/`
-(`desktop-file-validate`, `xmllint`, `appstreamcli validate`), and builds
-the STEP helper with OpenCascade to run the STEP tests against it.
-Making a release is described in [RELEASING.md](RELEASING.md).
+Verify the helper against a real file. Pass a **native** path (`C:/...`), not an
+MSYS `/c/...` path, or it reports "not a readable STEP file":
 
-## AI assistance
+```bash
+./target/release/xtrude-step.exe "C:/path/to/tests/data/step/cube.step" --chord-mm 0.01
+# @progress 0.05 Reading the file…
+# @progress 0.5  Tessellating…
+# @progress 0.95 Sending the result…
+# XTRUDESTEP… (binary payload)
+```
 
-Parts of this codebase, including the Rust rewrite of the Python code, were written
-with the help of Claude (Anthropic). Every change is reviewed and signed off
-by a human maintainer, who is responsible for it. AI-assisted commits carry
-a `Co-Authored-By: Claude` trailer.
+## Windows-specific source changes
 
-## Community and contact
+| File | Change |
+|---|---|
+| `crates/xtrude-step/build.rs` | link `advapi32` + `user32` for OpenCascade on Windows |
+| `crates/xtrude-app/src/main.rs` | `windows_subsystem = "windows"` in release; `console::attach()` re-binds stdout so `--version`/`--check` still print from a terminal; `WAYLAND`/`XCB` imports cfg-gated to unix so `-D warnings` passes |
+| `crates/xtrude-app/build.rs` | new: finds the newest Windows SDK `rc.exe` and compiles the icon resource |
+| `crates/xtrude-app/icon.rc` | new: `1 ICON "../../resources/xtrude.ico"` |
+| `resources/xtrude.ico` | new: 7 sizes (16/24/32/48/64/128/256) generated from `xtrude_256.png` |
 
-- **Bugs and feature requests:** [issues](https://github.com/xtrudecad/xtrude-cad/issues).
-- **Questions, ideas, parts you made:** [discussions](https://github.com/xtrudecad/xtrude-cad/discussions).
-- **Security problems:** a private report, never a public issue; see
-  [SECURITY.md](SECURITY.md).
-- **Code of conduct reports:** conduct@xtrudecad.org; see
-  [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md).
-- **Anything else that cannot be public** (press, licensing, legal):
-  hello@xtrudecad.org.
+The GUI-subsystem change is why the app opens without a black console window
+behind it, and why double-clicking a shortcut behaves like a normal Windows app.
+`console::attach()` opens the parent console only when stdout is actually
+missing, so pipes and redirects keep working.
 
-Questions asked in public get answers everyone can find, so please use
-email only for what has to stay private.
+## Install
 
-## Contributing
+The app looks for the helper by name next to its own executable, so both files
+must live in the same folder.
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). Everyone taking part in the
-project follows the [code of conduct](CODE_OF_CONDUCT.md).
+```
+%LOCALAPPDATA%\Programs\Xtrude\
+    xtrude.exe
+    xtrude-step.exe
+```
 
-## License
+```powershell
+$dest = "$env:LOCALAPPDATA\Programs\Xtrude"
+New-Item -ItemType Directory -Force $dest | Out-Null
+Copy-Item target\release\xtrude.exe, target\release\xtrude-step.exe $dest
+```
 
-[GPL-3.0-or-later](LICENSE), like IngeTrazo. You are free to use, study,
-modify and redistribute Xtrude CAD, provided derivative works stay under the
-same license. The project follows the [REUSE](https://reuse.software)
-specification: every source file carries an SPDX header, data files are
-annotated in [REUSE.toml](REUSE.toml), the licence texts are in
-[LICENSES/](LICENSES), and copyright holders are listed in [AUTHORS](AUTHORS).
-The licence is declared once in the workspace `Cargo.toml`, and `deny.toml`
-keeps every dependency GPL-3.0-compatible.
+Then make a shortcut to `xtrude.exe`. The icon is embedded in the binary, so the
+shortcut needs no icon path. To run `xtrude` from any shell, add
+`%LOCALAPPDATA%\Programs\Xtrude` to PATH (user scope, as above).
 
----
+## Known gaps
 
-*Xtrude CAD, like IngeTrazo, is an independent project, not affiliated with any
-other software vendor; the file formats it reads belong to their respective
-owners.*
+- `cargo test` does not compile on Windows: `crates/xtrude-app/tests/it/test_packaging.rs`
+  and `test_step_import.rs` use `std::os::unix::fs::PermissionsExt` without a
+  `#[cfg(unix)]` guard. The tests are Linux-only (install script, executable
+  bits); gating them would make the suite runnable here.
+- No installer/uninstaller: a folder plus a shortcut, not an Add/Remove Programs
+  entry.
+- Only the paths above are exercised; individual modelling tools in the UI have
+  not been systematically tested on Windows.
+- Upstream CI runs exclusively on `ubuntu-24.04`, so none of this is covered by
+  their pipeline, and the `occt` cache key hashes `crates/xtrude-step/build.rs`
+  (a change there busts that cache once).
+
+## Upstream relationship
+
+```bash
+git fetch upstream && git merge upstream/main   # keep in sync
+```
+
+`origin` = this fork, `upstream` = `xtrudecad/xtrude-cad`. No pull requests have
+been opened against upstream from here.
+
+## Licence and attribution
+
+GPL-3.0-or-later. See `LICENSE`, `LICENSES/`, `AUTHORS`.
+
+Xtrude CAD is itself derived from **IngeTrazo** by Marco Sumari Tellez and the
+IngeTrazo contributors: it began as IngeTrazo's Python code, stripped of its
+architecture/BIM/GIS/rendering features and rewritten in Rust. This fork adds
+Windows build support and documentation only; the modelling application is
+upstream's work. As a modified version, this notice is kept per GPL-3.0 §5a.

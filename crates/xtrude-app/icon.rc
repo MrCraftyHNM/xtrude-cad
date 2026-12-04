@@ -1,0 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// SPDX-FileCopyrightText: 2026 The Xtrude CAD Authors (see AUTHORS)
+// Windows resource script: the application icon that Explorer, the taskbar,
+// the Alt-Tab switcher and shortcuts read from the executable itself.
+// Compiled by `build.rs` with the Windows SDK's rc.exe; Linux takes its icon
+// from packaging/linux/*.desktop instead.
+1 ICON "../../resources/xtrude.ico"

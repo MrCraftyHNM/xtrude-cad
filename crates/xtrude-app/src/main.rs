@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // SPDX-FileCopyrightText: 2026 The Xtrude CAD Authors (see AUTHORS)
+// On Windows a release build is a GUI executable: no console window opens
+// beside the window when it is started from Explorer or a shortcut.
+// `console::attach` below re-binds the standard handles so `--version` and
+// `--check` still print on the terminal that ran them.
+#![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 //! Xtrude CAD — technical 3D modelling for 3D printing, in Rust.
 //!
 //! `xtrude [document.xtrude]` (an IngeTrazo `document.igz` opens as a new,
@@ -9,7 +14,9 @@ use std::path::PathBuf;
 use xtrude_model::settings::{self, keys};
 
 use xtrude_app::gpu_fallback::{self, Outcome};
-use xtrude_app::platform_choice::{self, ENV_OVERRIDE, WAYLAND, XCB};
+use xtrude_app::platform_choice::{self, ENV_OVERRIDE};
+#[cfg(all(unix, not(target_os = "macos")))]
+use xtrude_app::platform_choice::{WAYLAND, XCB};
 use xtrude_app::shell::XtrudeApp;
 use xtrude_app::window::MainWindow;
 use xtrude_app::APP_ID;
@@ -20,7 +27,88 @@ fn icon() -> Option<egui::IconData> {
     eframe::icon_data::from_png_bytes(bytes).ok()
 }
 
+/// Rebind the standard handles to the console that started this program, so
+/// `--version` and `--check` print there even though a release build has no
+/// console of its own. A double-click has no parent console: nothing happens.
+#[cfg(all(windows, not(debug_assertions)))]
+mod console {
+    use std::ffi::c_void;
+    use std::ptr;
+
+    const ATTACH_PARENT_PROCESS: u32 = u32::MAX;
+    const STD_INPUT_HANDLE: u32 = 0xFFFF_FFF6;
+    const STD_OUTPUT_HANDLE: u32 = 0xFFFF_FFF5;
+    const STD_ERROR_HANDLE: u32 = 0xFFFF_FFF4;
+    const GENERIC_READ: u32 = 0x8000_0000;
+    const GENERIC_WRITE: u32 = 0x4000_0000;
+    const FILE_SHARE_READ: u32 = 1;
+    const FILE_SHARE_WRITE: u32 = 2;
+    const OPEN_EXISTING: u32 = 3;
+
+    #[allow(non_snake_case)]
+    #[link(name = "kernel32")]
+    extern "system" {
+        fn AttachConsole(process_id: u32) -> i32;
+        fn CreateFileW(
+            name: *const u16,
+            access: u32,
+            share: u32,
+            security: *mut c_void,
+            disposition: u32,
+            flags: u32,
+            template: *mut c_void,
+        ) -> *mut c_void;
+        fn GetStdHandle(which: u32) -> *mut c_void;
+        fn SetStdHandle(which: u32, handle: *mut c_void) -> i32;
+    }
+
+    /// Open a console device (`CONOUT$`, `CONIN$`) of the attached console.
+    fn open(device: &str) -> *mut c_void {
+        let name: Vec<u16> = device.encode_utf16().chain([0]).collect();
+        // SAFETY: `name` is NUL-terminated and outlives the call; the remaining
+        // arguments are the documented ones for opening a console device.
+        unsafe {
+            CreateFileW(
+                name.as_ptr(),
+                GENERIC_READ | GENERIC_WRITE,
+                FILE_SHARE_READ | FILE_SHARE_WRITE,
+                ptr::null_mut(),
+                OPEN_EXISTING,
+                0,
+                ptr::null_mut(),
+            )
+        }
+    }
+
+    pub fn attach() {
+        // SAFETY: plain Win32 calls; no pointers outlive the call.
+        unsafe {
+            // A pipe, a file or a handle inherited from a real console already
+            // works: keep it. Only a process started with no stdout at all
+            // (Explorer, a shortcut) needs the parent console opened up.
+            let existing = GetStdHandle(STD_OUTPUT_HANDLE);
+            if existing as isize > 0 {
+                return;
+            }
+            if AttachConsole(ATTACH_PARENT_PROCESS) == 0 {
+                return;
+            }
+            let out = open("CONOUT$");
+            if out as isize != -1 {
+                SetStdHandle(STD_OUTPUT_HANDLE, out);
+                SetStdHandle(STD_ERROR_HANDLE, out);
+            }
+            let input = open("CONIN$");
+            if input as isize != -1 {
+                SetStdHandle(STD_INPUT_HANDLE, input);
+            }
+        }
+    }
+}
+
 fn main() -> eframe::Result<()> {
+    #[cfg(all(windows, not(debug_assertions)))]
+    console::attach();
     let args: Vec<String> = std::env::args()
         .skip(1)
         .filter(|a| !a.starts_with("--"))
