@@ -55,6 +55,15 @@ xtrude-render = { path = "crates/xtrude-render" }
 [profile.dev]
 opt-level = 1
 
+# Release: the GUI links a lot of wgpu/egui code, so a thin LTO pass and a
+# single codegen unit trade build time for a smaller, slightly faster binary,
+# and the symbols are dropped because releases are not debugged from the
+# binary (a crash dump still has the addresses).
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = "debuginfo"
+
 # Dependencies keep only line tables: backtraces still name files and lines,
 # and each of the several hundred test binaries, which all link the GUI
 # stack, stays small enough to link and write quickly.
