@@ -3,6 +3,9 @@
 Push/pull 3D modelling for precise 3D-printable parts: brackets, enclosures,
 robot parts, PCB mounts, servo horns. Native Rust application (wgpu + egui).
 
+<a href="https://www.buymeacoffee.com/mrcrafty"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=🍺&slug=mrcrafty&button_colour=4fd64c&font_colour=000000&font_family=Lato&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" /></a>
+
+
 This is a **personal fork of [xtrudecad/xtrude-cad](https://github.com/xtrudecad/xtrude-cad)**
 that adds and documents a **Windows build**. Upstream is Linux-first; this fork
 carries the small number of changes needed to build, run and install it on
@@ -183,3 +186,8 @@ IngeTrazo contributors: it began as IngeTrazo's Python code, stripped of its
 architecture/BIM/GIS/rendering features and rewritten in Rust. This fork adds
 Windows build support and documentation only; the modelling application is
 upstream's work. As a modified version, this notice is kept per GPL-3.0 §5a.
+
+
+## Support
+
+<a href="https://www.buymeacoffee.com/mrcrafty"><img src="https://img.buymeacoffee.com/button-api/?text=Buy%20me%20a%20coffee&emoji=🍺&slug=mrcrafty&button_colour=4fd64c&font_colour=000000&font_family=Lato&outline_colour=000000&coffee_colour=FFDD00" alt="Buy me a coffee" /></a>
